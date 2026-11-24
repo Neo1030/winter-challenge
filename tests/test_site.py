@@ -47,6 +47,15 @@ class TestSite(unittest.TestCase):
         for ref in re.findall(r'url\("((?!data:)[^")]+)"\)', self.css):
             self.assertTrue((SITE / "assets" / ref).is_file(), ref)
 
+    def test_the_title_race_and_the_scroll_agree_on_the_pinned_section(self):
+        """Une seule valeur (courseEpingle), décidée à chaque dessin après la classe « vide » : sinon, au retour du
+        Short Game (pas encore de course, section pas épinglée), le défilement ne déroulait plus la saison."""
+        draw = self.js[self.js.index("function dessinerCourse("):self.js.index("function lancerCourse(")]
+        self.assertLess(draw.index('classList.toggle("vide"'), draw.index("courseEpingle = estEpingle()"))
+        scroll = self.js[self.js.index("function initDefilement("):self.js.index("/* ───────── Adresses")]
+        self.assertIn("if (courseEpingle && courseAvancer)", scroll)
+        self.assertNotIn("estEpingle()", scroll)
+
 
 class TestLightAndDarkThemes(unittest.TestCase):
     """Sombre par défaut, clair au choix : mêmes règles de style, seules les variables changent."""

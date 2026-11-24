@@ -721,6 +721,9 @@
   /* ───────── 03 · La course au titre ───────── */
   let courseVue = false, courseRaf = 0, courseChoix = null, courseColonne = 0, courseAvancer = null, courseP = 0;
   let courseVisibles = [], courseComp = ""; // catégories cochées dans la course au titre, pour la compétition affichée
+  /* la course est-elle épinglée en ce moment ? Décidé à chaque dessin et lu par le défilement : une seule valeur pour les deux,
+     sinon un passage par une compétition sans course (section pas épinglée) laisse le défilement sans effet au retour. */
+  let courseEpingle = false;
   /* défilement (en pixels) au bout duquel la balle du premier coup arrive dans le trou ; ensuite elle descend dans la page */
   const retour = (jonction) => Math.max(140, jonction * 0.62);
   let rafraichir = () => {};
@@ -775,13 +778,14 @@
   }
 
   function dessinerCourse(animer) {
-    const zone = $("#course-zone"), boite = $("#course"), bulle = $("#course-bulle"), legende = $("#course-legende"), n = nbSemaines(), pin = estEpingle(), u = unite();
+    const zone = $("#course-zone"), boite = $("#course"), bulle = $("#course-bulle"), legende = $("#course-legende"), n = nbSemaines(), u = unite();
     const tous = groupesCourse();
+    $("#saison").classList.toggle("vide", !tous.length || n < 2 || enPanne("classement")); // rien à dérouler : la section n'est pas épinglée
+    const pin = courseEpingle = estEpingle(); // après la ligne du dessus : l'épinglage dépend de la classe « vide »
     if (courseComp !== etat.comp || courseVisibles.length !== data.categories.length) { courseComp = etat.comp; courseVisibles = data.categories.map(() => true); } // au départ, tout est coché
     const groupes = tous.filter((g) => courseVisibles[g.idx]);
     $("#course-sous").textContent = `Le cumul des ${meilleursN()} ${brutSeul() ? "résultats bruts" : "meilleurs résultats " + (mode() === "net" ? "nets" : "bruts")} des cinq premiers, ${u.cap} après ${u.cap}.` +
       (tous.length > 1 ? " Coche les catégories à afficher." : "") + (pin ? " Fais défiler pour dérouler la saison." : "");
-    $("#saison").classList.toggle("vide", !tous.length || n < 2 || enPanne("classement")); // rien à dérouler : la section n'est pas épinglée
     if (enPanne("classement")) { zone.innerHTML = `<p class="vide">${avisMaintenance("La course au titre est en maintenance")}</p>`; legende.innerHTML = ""; courseAvancer = null; return; }
     if (!tous.length || n < 2) { zone.innerHTML = `<p class="sous petit">La course démarre après deux ${u.pluriel} ${u.joues[1]}.</p>`; legende.innerHTML = ""; courseAvancer = null; return; }
 
@@ -1781,7 +1785,7 @@
   function initDefilement(ciel, coup) {
     const haut = $("#haut"), txt = $("#hero-txt"), hero = $(".hero"), lignes = $$("h1 .ligne"), relief = $("#relief");
     const main = $("main"), podium = $("#podium"), saison = $("#saison"), glisse = $("#bandeau-glisse"), piste = $("#bandeau");
-    let dernierY = window.scrollY, vit = 0, enCours = false, decalage = 0, pin = estEpingle(), direct = true;
+    let dernierY = window.scrollY, vit = 0, enCours = false, decalage = 0, direct = true;
 
     /* grands numéros fantômes derrière chaque section : ils défilent moins vite que le contenu */
     if (!CALME) $$(".bloc", main).forEach((b) => {
@@ -1864,7 +1868,7 @@
         }
 
         /* la saison se déroule en faisant défiler, pendant que la section reste épinglée */
-        if (pin && courseAvancer) {
+        if (courseEpingle && courseAvancer) {
           const r = saison.getBoundingClientRect(), p = borne(-r.top / ((r.height - vh) * 0.92), 0, 1);
           if (p !== courseP) { courseP = p; courseAvancer(p); }
         }
@@ -1883,7 +1887,7 @@
     function lancer() { if (!enCours) { enCours = true; requestAnimationFrame(image); } }
     window.addEventListener("scroll", lancer, { passive: true });
     lancer();
-    return { rafraichir: lancer, taille() { pin = estEpingle(); fil.construire(); direct = true; lancer(); } };
+    return { rafraichir: lancer, taille() { fil.construire(); direct = true; lancer(); } };
   }
 
   /* ───────── Adresses : #/classement?cat=Femmes&kind=brut&comp=sg, comme sur le site actuel ───────── */
