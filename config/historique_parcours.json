@@ -10,5 +10,54 @@
   "name": "Glade Springs (Woodhaven) HD",
   "nine": "Front",
   "chosen_on": "2026-11-13"
+ },
+ {
+  "id": 3594,
+  "name": "Vinpearl Golf Nha Trang",
+  "location": "Thang Binh District, Quang Nam Province, Vietnam",
+  "par": 71,
+  "difficulty": 4.8,
+  "styles": [
+   "Tropical"
+  ],
+  "week": 6,
+  "nine": "Front",
+  "scorecard_url": "https://simulatorgolftour.com/public/assets/courseImages/scorecards/scorecard_3594.jpg?v=1.1",
+  "video_url": null,
+  "chosen_on": "2026-12-13"
+ },
+ {
+  "id": 3760,
+  "name": "Kenai Fjords HD",
+  "location": "Kenai, Alaska, Fictional",
+  "par": 72,
+  "difficulty": 2.8,
+  "styles": [
+   "Coastal",
+   "Fantasy",
+   "Mountain"
+  ],
+  "week": 7,
+  "nine": "Front",
+  "scorecard_url": "https://simulatorgolftour.com/public/assets/courseImages/scorecards/scorecard_3760.jpg?v=1.1",
+  "video_url": null,
+  "chosen_on": "2026-12-13"
+ },
+ {
+  "id": 3760,
+  "name": "Kenai Fjords HD",
+  "location": "Kenai, Alaska, Fictional",
+  "par": 72,
+  "difficulty": 2.8,
+  "styles": [
+   "Coastal",
+   "Fantasy",
+   "Mountain"
+  ],
+  "week": 8,
+  "nine": "Back",
+  "scorecard_url": "https://simulatorgolftour.com/public/assets/courseImages/scorecards/scorecard_3760.jpg?v=1.1",
+  "video_url": null,
+  "chosen_on": "2026-12-13"
  }
 ]
