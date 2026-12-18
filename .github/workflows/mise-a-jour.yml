@@ -85,11 +85,20 @@ jobs:
           [ "$ACCEPTER" != "true" ] || args+=(--accepter-disparitions)
           python3 scripts/export_site_data.py "${args[@]}"
 
+      # Depuis GitHub, la connexion au FTP échoue parfois (« Network is unreachable ») et passe à l'exécution suivante.
+      # Le script réessaie ; s'il échoue quand même, l'étape « Envoi en échec » (à la fin) décide s'il faut un mail.
       - name: Envoyer chez Infomaniak (seulement si les résultats ont changé)
+        id: envoi
         if: steps.creneau.outputs.lancer == 'oui'
+        continue-on-error: true
         run: |
           if [ "$FORCER_ENVOI" = "true" ]; then python3 scripts/deploy_ftps.py --donnees-seules
           else python3 scripts/deploy_ftps.py --donnees-seules --si-change; fi
+
+      # Repère lu par scripts/dernier_envoi.py : ne réussit que si l'envoi (ou le constat « rien à envoyer ») a réussi
+      - name: Envoi confirmé
+        if: steps.creneau.outputs.lancer == 'oui' && steps.envoi.outcome == 'success'
+        run: echo "Résultats en ligne à jour."
 
       # Des données que l'API SGT donnait ont disparu (ou sont revenues) : une issue « Données SGT disparues » avertit Mike
       # (GitHub l'envoie par e-mail et sur l'application mobile). Une seule issue ouverte à la fois : les nouvelles disparitions
@@ -121,3 +130,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/mise-a-jour.yml/enable"
+
+      # Envoi raté : un mail seulement si le site n'a plus été mis à jour depuis plus de 70 min (scripts/dernier_envoi.py).
+      # Une coupure passagère laisse un simple avertissement dans le journal, et l'exécution reste verte.
+      - name: Envoi en échec (alerte seulement si le site n'est plus à jour)
+        if: steps.envoi.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: python3 scripts/dernier_envoi.py

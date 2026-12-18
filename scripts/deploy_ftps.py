@@ -18,6 +18,7 @@ import argparse
 import getpass
 import json
 import os
+import socket
 import sys
 import time
 import urllib.request
@@ -61,6 +62,36 @@ def unchanged_online(url, local=None):
         return False                 # injoignable ou illisible : dans le doute, on envoie
 
 
+FTP_ESSAIS = 3        # tentatives de connexion au serveur FTP avant d'abandonner
+FTP_PAUSE = 5         # secondes entre deux tentatives
+FTP_DELAI = 15        # secondes d'attente au plus pour chaque connexion
+# La tâche entière a 5 minutes (timeout-minutes du workflow) : 3 × 15 s + 2 × 5 s tiennent largement dedans.
+
+
+def addresses(host, port=21):
+    """Adresses (IPv4 et IPv6) que le serveur annonce, pour le journal en cas d'échec."""
+    try:
+        return sorted({info[4][0] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)})
+    except OSError as e:
+        return [f"nom introuvable ({e})"]
+
+
+def connect_ftp(host, essais=FTP_ESSAIS, pause=FTP_PAUSE, delai=FTP_DELAI, factory=FTP_TLS, sleep=time.sleep):
+    """Se connecte au serveur FTPS, en réessayant : la connexion depuis GitHub échoue parfois une fois, puis passe.
+    Chaque échec est écrit dans le journal (erreur, durée, adresses du serveur) ; le dernier est relancé."""
+    for n in range(1, essais + 1):
+        debut = time.monotonic()
+        try:
+            return factory(host, timeout=delai)
+        except OSError as e:
+            duree = time.monotonic() - debut
+            print(f"Connexion à {host} : essai {n}/{essais} en échec après {duree:.0f} s : {e!r} "
+                  f"(adresses : {', '.join(addresses(host))})", file=sys.stderr, flush=True)
+            if n == essais:
+                raise
+            sleep(pause)
+
+
 def ensure_dir(ftp, parts):
     """Crée les dossiers distants un par un (ignore ceux qui existent déjà)."""
     ftp.cwd("/")
@@ -99,7 +130,7 @@ def main():
     user = os.environ.get("FTP_USER") or input("Utilisateur FTP [x12b2_winterchallenge] : ").strip() or "x12b2_winterchallenge"
     password = os.environ.get("FTP_PASSWORD") or getpass.getpass("Mot de passe FTP : ")
 
-    ftp = FTP_TLS(host, timeout=30)
+    ftp = connect_ftp(host)
     ftp.login(user, password)
     ftp.prot_p()                      # chiffre aussi le transfert des fichiers
     print(f"Connecté à {host} en {user}, dossier de départ : {ftp.pwd()}")
