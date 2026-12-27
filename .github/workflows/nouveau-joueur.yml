@@ -1,0 +1,111 @@
+name: Inscrire un nouveau joueur
+
+# Lancé à la main (onglet Actions, « Run workflow ») : crée le compte SGT d'un joueur, l'inscrit au Short Game (handicap 0)
+# et au tour de sa catégorie (handicap réel), puis ajoute sa ligne à config/joueurs.csv et la pousse sur main.
+# Simulation par défaut : rien n'est écrit (ni chez SGT, ni dans le dépôt) tant que la case « simuler » reste cochée.
+#
+# Le dépôt est PUBLIC : les journaux des exécutions sont lisibles par tous. L'e-mail, le prénom et le nom sont donc
+# masqués dans les journaux, et l'identité complète (data/joueurs_inscrits.csv) n'est ni versionnée ni gardée sur GitHub.
+# Garde-la de ton côté (fichier d'inscription) pour créer plus tard le joueur dans GSPro.
+on:
+  workflow_dispatch:
+    inputs:
+      pseudo:
+        description: "Pseudo SGT (identique dans GSPro)"
+        required: true
+      email:
+        description: "Adresse e-mail"
+        required: true
+      prenom:
+        description: "Prénom"
+        required: true
+      nom:
+        description: "Nom"
+        required: true
+      handicap:
+        description: "Handicap réel (11, 11,5 ; +2 pour un handicap plus ; 0 est valable)"
+        required: true
+      categorie:
+        description: "Catégorie"
+        required: true
+        type: choice
+        options: [Homme, Femme, Senior]
+      simuler:
+        description: "Simuler seulement (rien n'est écrit). Décoche pour inscrire pour de bon."
+        type: boolean
+        default: true
+
+# Même groupe que la mise à jour des résultats : une seule connexion à SGT à la fois
+concurrency:
+  group: mise-a-jour-resultats
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # pousser config/joueurs.csv sur main
+
+jobs:
+  inscrire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SGT_CLUB_URL: ${{ vars.SGT_CLUB_URL }}
+      SGT_USERNAME: ${{ secrets.SGT_USERNAME }}
+      SGT_PASSWORD: ${{ secrets.SGT_PASSWORD }}
+      SIMULER: ${{ inputs.simuler }}
+      J_PSEUDO: ${{ inputs.pseudo }}
+      J_EMAIL: ${{ inputs.email }}
+      J_PRENOM: ${{ inputs.prenom }}
+      J_NOM: ${{ inputs.nom }}
+      J_HANDICAP: ${{ inputs.handicap }}
+      J_CATEGORIE: ${{ inputs.categorie }}
+    steps:
+      - name: Masquer l'identité dans les journaux
+        run: |
+          echo "::add-mask::$J_EMAIL"
+          echo "::add-mask::$J_PRENOM"
+          echo "::add-mask::$J_NOM"
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          ref: main
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Installer la seule dépendance
+        run: pip install openpyxl==3.1.5
+
+      - name: Inscrire le joueur
+        run: |
+          set -eu
+          args=(--pseudo "$J_PSEUDO" --email "$J_EMAIL" --prenom "$J_PRENOM" --nom "$J_NOM"
+                --handicap "$J_HANDICAP" --categorie "$J_CATEGORIE")
+          [ "$SIMULER" != "true" ] || args+=(--simuler)
+          python3 scripts/inscrire_joueurs.py "${args[@]}" | tee "$RUNNER_TEMP/rapport.txt"
+
+      - name: Pousser config/joueurs.csv
+        if: inputs.simuler == false
+        run: |
+          set -eu
+          if git diff --quiet -- config/joueurs.csv; then echo "config/joueurs.csv inchangé (joueur déjà présent)"; exit 0; fi
+          python3 -m unittest discover tests
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add config/joueurs.csv
+          git commit -m "Nouveau joueur : $J_PSEUDO ($J_CATEGORIE)"
+          for i in 1 2 3; do git push origin HEAD:main && exit 0; sleep 5; git pull --rebase origin main; done
+          exit 1
+
+      - name: Compte rendu
+        if: always()
+        run: |
+          {
+            if [ "$SIMULER" = "true" ]; then echo "## Simulation (rien n'a été écrit)"; else echo "## Inscription chez SGT"; fi
+            echo '```'
+            cat "$RUNNER_TEMP/rapport.txt" 2>/dev/null || echo "(pas de compte rendu)"
+            echo '```'
+            if [ "$SIMULER" != "true" ]; then
+              echo "Rappel : le joueur choisit son mot de passe avec « mot de passe oublié » sur simulatorgolftour.com, avec son e-mail."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
