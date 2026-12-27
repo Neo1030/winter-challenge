@@ -1,0 +1,58 @@
+name: Compléter les inscriptions
+
+# Lancé à la main (onglet Actions, « Run workflow ») quand le capitaine a créé un nouveau tournoi chez SGT :
+# inscrit les membres des tours aux tournois où ils manquent (handicap réel de config/joueurs.csv, 0 au Short Game).
+# Simulation par défaut : rien n'est écrit chez SGT tant que la case « simuler » reste cochée.
+on:
+  workflow_dispatch:
+    inputs:
+      simuler:
+        description: "Simuler seulement (rien n'est écrit chez SGT). Décoche pour inscrire pour de bon."
+        type: boolean
+        default: true
+
+# Même groupe que la mise à jour des résultats : une seule connexion à SGT à la fois
+concurrency:
+  group: mise-a-jour-resultats
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  completer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SGT_CLUB_URL: ${{ vars.SGT_CLUB_URL }}
+      SGT_USERNAME: ${{ secrets.SGT_USERNAME }}
+      SGT_PASSWORD: ${{ secrets.SGT_PASSWORD }}
+      SIMULER: ${{ inputs.simuler }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Installer la seule dépendance
+        run: pip install openpyxl==3.1.5
+
+      - name: Compléter les inscriptions
+        run: |
+          set -eu
+          if [ "$SIMULER" = "true" ]; then
+            python3 scripts/inscrire_joueurs.py --completer --simuler | tee "$RUNNER_TEMP/rapport.txt"
+          else
+            python3 scripts/inscrire_joueurs.py --completer | tee "$RUNNER_TEMP/rapport.txt"
+          fi
+
+      - name: Compte rendu
+        if: always()
+        run: |
+          {
+            if [ "$SIMULER" = "true" ]; then echo "## Simulation (rien n'a été écrit chez SGT)"; else echo "## Inscriptions faites chez SGT"; fi
+            echo '```'
+            cat "$RUNNER_TEMP/rapport.txt" 2>/dev/null || echo "(pas de compte rendu)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
