@@ -1,0 +1,55 @@
+name: Réinscrire un joueur à un tournoi
+
+# Lancé à la main : supprime l'inscription d'un joueur à UN tournoi SGT, puis le réinscrit (même handicap, 0 au Short Game).
+# Simulation par défaut : montre l'inscription et la carte actuelles, n'écrit rien.
+on:
+  workflow_dispatch:
+    inputs:
+      pseudo:
+        description: "Pseudo SGT du joueur"
+        required: true
+      tournoi:
+        description: "Nom exact du tournoi chez SGT (par exemple « Short Game Janvier 2027 »)"
+        required: true
+      simuler:
+        description: "Simuler seulement (rien n'est écrit chez SGT). Décoche pour le faire pour de bon."
+        type: boolean
+        default: true
+
+concurrency:
+  group: mise-a-jour-resultats
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  reinscrire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SGT_CLUB_URL: ${{ vars.SGT_CLUB_URL }}
+      SGT_USERNAME: ${{ secrets.SGT_USERNAME }}
+      SGT_PASSWORD: ${{ secrets.SGT_PASSWORD }}
+      SIMULER: ${{ inputs.simuler }}
+      J_PSEUDO: ${{ inputs.pseudo }}
+      J_TOURNOI: ${{ inputs.tournoi }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Réinscrire
+        run: |
+          set -eu
+          args=(--pseudo "$J_PSEUDO" --tournoi "$J_TOURNOI")
+          [ "$SIMULER" != "true" ] || args+=(--simuler)
+          python3 scripts/reinscrire_joueur.py "${args[@]}" | tee "$RUNNER_TEMP/rapport.txt"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Compte rendu
+        if: always()
+        run: |
+          { echo '```'; cat "$RUNNER_TEMP/rapport.txt" 2>/dev/null || echo "(pas de compte rendu)"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
